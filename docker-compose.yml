@@ -1,0 +1,50 @@
+version: '3.8'
+
+services:
+  model:
+    image: ghcr.io/ggml-org/llama.cpp:server
+    container_name: intentify-model
+    volumes:
+      - ./models:/models
+    command: >
+      --model /models/gemma-3-270m-chat/gemma-3-270m-it-Q8_0.gguf
+      --host 0.0.0.0
+      --port 8080
+      --threads 4
+      --ctx-size 2048
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    restart: unless-stopped
+
+  app:
+    build: .
+    container_name: intentify-app
+    depends_on:
+      model:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+    environment:
+      - MODEL_API=http://model:8080/completion
+      - PYTHONPATH=/app
+    volumes:
+      - ./itentify:/app/itentify
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    restart: unless-stopped
+    networks:
+      - intentify-network
+
+networks:
+  intentify-network:
+    driver: bridge
